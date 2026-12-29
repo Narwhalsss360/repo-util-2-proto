@@ -1,8 +1,10 @@
+from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import Field, dataclass, fields
+from enum import StrEnum
 from typing import Any, Self, cast, override
 
-from dcbase import DataclassInstance, SerializableDataclass
+from .dcbase import DataclassInstance, SerializableDataclass
 
 type SourcePriority = int
 
@@ -11,6 +13,9 @@ type SourcePriority = int
 class Source(SerializableDataclass):
     uri: str
     priority: SourcePriority = 0
+
+    def __str__(self) -> str:
+        return self.uri
 
     @property
     @override
@@ -27,22 +32,34 @@ class Source(SerializableDataclass):
         return tuple((field, None) for field in fields(cls))
 
 
-type SourceSpec = int | str | Source
+class SourceKind(ABC):
+    @abstractmethod
+    def __() -> None: ...
 
 
-class SourceSpecError(Exception):
-    def __init__(self, *args: object, what: SourceSpec | None = None) -> None:
+class IgnoreSource(SourceKind):
+    ...
+
+
+class LicenseSource(SourceKind):
+    ...
+
+
+type SourceSpec[Kind: SourceKind] = int | str | Source
+
+
+class SourceSpecError[Kind: SourceKind](Exception):
+    def __init__(self, *args: object, what: SourceSpec[Kind] | None = None) -> None:
         super().__init__(*args)
-        self.what: SourceSpec | None = what
+        self.what: SourceSpec[Kind] | None = what
 
 
 @dataclass
 class SourceList(SerializableDataclass):
     sources: list[Source]
 
-    def get_source(self, source_spec: SourceSpec) -> Source:
+    def get_source[Kind: SourceKind](self, source_spec: SourceSpec[Kind]) -> Source:
         self._validated()
-
         if isinstance(source_spec, Source):
             return source_spec
 
@@ -57,6 +74,9 @@ class SourceList(SerializableDataclass):
                     what=source_spec,
                 )
             return source
+
+        if source_spec < 0:
+            source_spec = len(self.sources) + source_spec
 
         if source_spec < 0:
             raise SourceSpecError(
@@ -74,7 +94,10 @@ class SourceList(SerializableDataclass):
         self.sources.insert(0, source)
         return self._validated()
 
-    def __getitem__(self, key: SourceSpec) -> Source:
+    def __len__(self) -> int:
+        return len(self.sources)
+
+    def __getitem__[Kind: SourceKind](self, key: SourceSpec[SourceKind]) -> Source:
         return self.get_source(key)
 
     def __setitem__(self, key: int, value: str) -> Self:
@@ -131,6 +154,6 @@ class SourceList(SerializableDataclass):
         return ((sources_field, deserializer),)
 
 
-data = SourceList([Source("http://google.com", 0), Source("https://youtube.com", 1)]).to_dict()
-deser: SourceList = SourceList.from_dict(data)
-print(data)
+class SchemeDomain(StrEnum):
+    Local = "local"
+    Internet = "internet"

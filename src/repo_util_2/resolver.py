@@ -35,7 +35,7 @@ type SchemeHandler = Callable[[ParseResult], Coroutine[Any, Any, str]]
 
 
 def create_file_handler(
-    not_found_exception_type: type[Exception] = NameNotFoundError,
+        not_found_exception_type: type[Exception] = NameNotFoundError,
 ) -> SchemeHandler:
     async def file_handler(url: ParseResult) -> str:
         assert url.scheme == "file"
@@ -56,18 +56,18 @@ def create_file_handler(
 
 
 def create_http_handler(
-    content_types: list[str],
-    not_found_exception_type: type[Exception] = NameNotFoundError,
+        content_types: list[str],
+        not_found_exception_type: type[Exception] = NameNotFoundError,
 ) -> SchemeHandler:
     async def http_handler(url: ParseResult) -> str:
         assert url.scheme in ("http", "https")
 
         try:
             async with (
-                ClientSession() as http_client_session,
-                http_client_session.get(
-                    urlunparse(url), raise_for_status=True
-                ) as response,
+                    ClientSession() as http_client_session,
+                    http_client_session.get(
+                        urlunparse(url), raise_for_status=True
+                    ) as response,
             ):
                 if response.content_type not in content_types:
                     raise InvalidContentType(
@@ -97,15 +97,24 @@ class ResolveStep:
 
 
 class Resolver:
+    @staticmethod
+    def normalized_source_format(source_format: str) -> str:
+        if "{}" in source_format:
+            return source_format
+        if not source_format.endswith("/"):
+            source_format += "/"
+        return source_format + "{}"
+
     def __init__(
-        self,
-        source_formats: list[str],
-        scheme_handlers: dict[str, SchemeHandler],
-        on_step: Callable[[ResolveStep], None] | None = None,
+            self,
+            source_formats: list[str],
+            scheme_handlers: dict[str, SchemeHandler],
+            on_step: Callable[[ResolveStep], None] | None = None,
     ) -> None:
         if not source_formats:
             raise ValueError("No sources for were specified")
-        self.source_formats: list[str] = source_formats
+        self.source_formats: list[str] = [self.normalized_source_format(
+            source_format) for source_format in source_formats]
         self.scheme_handlers: dict[str, SchemeHandler] = scheme_handlers
         self.on_step: Callable[[ResolveStep], None] = on_step or (lambda _: None)
         self._partial_states: list[ResolvingState] | None = None
